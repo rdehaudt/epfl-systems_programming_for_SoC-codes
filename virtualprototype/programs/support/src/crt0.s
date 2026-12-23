@@ -43,13 +43,14 @@ _start:
 .else
     l.movhi     r1,0x007F
     l.ori       r1,r1,0xFFFC # stack in SDRAM
-#    l.movhi     r1,0xC000
-#    l.ori       r1,r1,0x1FFC # stack in spm
+#    l.movhi     r1,0xC000 # move SP to SPM
+#    l.ori       r1,r1,0x1FFC # stack in spm (SP at the end of SPM)
 .endif
-    l.xor       r3,r0,r0
-    l.jal       main
-    l.xor       r4,r0,r0
-_loop_end:
+    l.xor       r3,r0,r0    # argc = 0
+    l.jal       main    # call the BIOS
+    l.xor       r4,r0,r0    # argv = NULL
+
+_loop_end:                  # BIOS Infinite Loop                 
     l.j         _loop_end
     l.nop
 _exception_handler:
@@ -88,14 +89,19 @@ _exception_handler:
     l.sw        0x6C(r1),r29
     l.sw        0x70(r1),r30
     l.sw        0x74(r1),r31
+
+    # determine the exception cause ##############
     l.mfspr     r31,r0,0x12
     l.slli      r31,r31,2
     l.movhi     r30,hi(_vectors)
     l.ori       r30,r30,lo(_vectors)
     l.add       r30,r30,r31
     l.lwz       r31,0x0(r30)
-    l.jalr      r31
+    ##############################################
+
+    l.jalr      r31 # call the required C-function
     l.nop
+
     l.lwz       r2,0x00(r1)
     l.lwz       r3,0x04(r1)
     l.lwz       r4,0x08(r1)
@@ -130,8 +136,9 @@ _exception_handler:
 .ifdef __OR1300__
     l.mtspr     r0,r0,0xF800 # stop profiling
 .endif
-    l.rfe
-    l.nop
+    l.rfe # partially restores state of processor
+    l.nop # added due to delay-slot architecture
+    
 .global _vectors
 _vectors:
     .word       _start
